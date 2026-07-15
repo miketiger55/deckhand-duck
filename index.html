@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Deckhand Duck: Safety Starts on Deck</title>
+<style>
+:root{
+  --ink:#17233b;--cream:#fff6cf;--navy:#132849;--sky:#77d7f2;
+  --yellow:#ffd23f;--orange:#f47b20;--red:#e73d45;--green:#2abf70;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:linear-gradient(#0d1a33,#142a4f);color:#fff;font-family:"Courier New",monospace;touch-action:manipulation}
+body{display:grid;place-items:center;padding:10px}
+.game-shell{width:min(1100px,100%);user-select:none}
+.topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-bottom:8px;padding:8px 12px;border:4px solid #8fdcff;background:#132849;box-shadow:0 0 0 4px #07152b,6px 6px 0 #07152b}
+.brand{font-weight:900;color:var(--yellow);text-shadow:3px 3px 0 #a65116;white-space:nowrap}
+.hud{display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap;font-weight:700}
+.hud span{white-space:nowrap}.hearts{color:#ff6570;letter-spacing:2px}
+button{font:inherit;font-weight:900;color:#fff;background:#284f7b;border:3px solid #fff;box-shadow:3px 3px 0 #07152b;padding:8px 12px;cursor:pointer}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #07152b}
+.mute{justify-self:end;min-width:96px}.stage-wrap{position:relative;border:5px solid #8fdcff;background:#07152b;box-shadow:0 0 0 5px #07152b,8px 8px 0 #020812}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#77d7f2;image-rendering:pixelated}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:rgba(4,13,28,.72)}
+.overlay[hidden]{display:none}.card{width:min(760px,96%);max-height:94%;overflow:auto;text-align:center;padding:clamp(14px,3vw,28px);background:rgba(13,31,56,.95);border:5px solid #fff;box-shadow:8px 8px 0 #07152b}
+.card h1{margin:0 0 10px;color:var(--yellow);font-size:clamp(26px,5.7vw,54px);line-height:.98;text-transform:uppercase;text-shadow:4px 4px 0 #a65116}
+.card h2{color:#8fdcff;margin:0 0 12px}.card p{line-height:1.4}.mission{display:grid;gap:6px;margin:14px auto;max-width:620px;text-align:left;color:var(--cream)}
+.big-button{margin:10px 5px 0;background:var(--green);color:#07152b;border-color:var(--cream);font-size:clamp(17px,2.7vw,24px);padding:11px 18px}
+.secondary{background:#375b7d;color:#fff}.danger{background:#b43a42}
+.map-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:18px 0}
+.level-node{min-height:118px;padding:10px 7px;display:flex;flex-direction:column;justify-content:center;gap:6px;background:#294d73}
+.level-node.locked{opacity:.5;filter:grayscale(.8);cursor:not-allowed}.level-node.complete{background:#267250}.level-number{font-size:26px;color:#ffd23f}.level-name{font-size:12px;line-height:1.2}.level-status{font-size:11px;color:#cbefff}
+.message-box{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:min(620px,88%);padding:12px 16px;background:rgba(18,36,61,.96);border:4px solid #ffd23f;text-align:center;font-weight:700;line-height:1.25;pointer-events:none}
+.message-box[hidden]{display:none}.touch-controls{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:12px;margin-top:14px}
+.touch-btn{min-height:62px;font-size:24px;background:#244b73;border:4px solid #dff8ff;touch-action:none}.touch-btn.jump{background:#c95b25}
+.tips{text-align:center;margin:12px 0 0;color:#c5eaff;font-size:13px}
+@media(max-width:760px){.map-grid{grid-template-columns:repeat(2,1fr)}.level-node:last-child{grid-column:1/-1}.topbar{grid-template-columns:1fr auto}.brand{grid-column:1/-1;text-align:center}.hud{justify-content:flex-start;font-size:12px;gap:7px}.mute{min-width:auto;padding:7px}.touch-btn{min-height:58px;font-size:18px}}
+@media(max-width:420px){body{padding:4px}.card{padding:12px}.map-grid{gap:7px}.level-node{min-height:95px}.tips{font-size:11px}}
+</style>
+</head>
+<body>
+<main class="game-shell">
+<header class="topbar">
+  <div class="brand">DECKHAND DUCK</div>
+  <div class="hud" aria-live="polite">
+    <span id="levelLabel">LEVEL 1</span><span id="scoreLabel">SCORE: 000</span>
+    <span id="objectiveLabel">OBJECTIVES: 0/3</span><span id="heartLabel" class="hearts">♥ ♥ ♥</span>
+  </div>
+  <button id="muteBtn" class="mute" type="button">SOUND: ON</button>
+</header>
+
+<section class="stage-wrap">
+<canvas id="game" width="960" height="540"></canvas>
+<div id="messageBox" class="message-box" hidden></div>
+
+<div id="titleOverlay" class="overlay">
+ <div class="card">
+  <h1>Deckhand Duck</h1><h2>Safety Starts on Deck</h2>
+  <p>A five-level tugboat safety adventure.</p>
+  <div class="mission">
+   <div>► Move with <b>← →</b> or touch buttons.</div>
+   <div>► Jump with <b>SPACE</b> or JUMP.</div>
+   <div>► Complete three safety objectives in every area.</div>
+   <div>► Avoid hazards and finish each shift with hearts remaining.</div>
+  </div>
+  <button id="continueBtn" class="big-button" type="button">VIEW SAFETY MAP</button>
+  <button id="newGameBtn" class="big-button secondary" type="button">NEW GAME</button>
+ </div>
+</div>
+
+<div id="mapOverlay" class="overlay" hidden>
+ <div class="card">
+  <h1>Safety Map</h1><h2>Select an unlocked work area</h2>
+  <div id="mapGrid" class="map-grid"></div>
+  <button id="mapTitleBtn" class="big-button secondary" type="button">TITLE SCREEN</button>
+ </div>
+</div>
+
+<div id="briefingOverlay" class="overlay" hidden>
+ <div class="card">
+  <h1 id="briefingTitle">Level</h1><h2 id="briefingSubtitle"></h2>
+  <div id="briefingObjectives" class="mission"></div>
+  <button id="startLevelBtn" class="big-button" type="button">START SHIFT</button>
+  <button id="briefingMapBtn" class="big-button secondary" type="button">BACK TO MAP</button>
+ </div>
+</div>
+
+<div id="winOverlay" class="overlay" hidden>
+ <div class="card">
+  <h1>Shift Complete!</h1><h2 id="winTitle"></h2><p id="winSummary"></p>
+  <button id="nextLevelBtn" class="big-button" type="button">NEXT LEVEL</button>
+  <button id="winMapBtn" class="big-button secondary" type="button">SAFETY MAP</button>
+ </div>
+</div>
+
+<div id="gameOverOverlay" class="overlay" hidden>
+ <div class="card"><h1>Safety Reset</h1><h2>Three hearts used</h2>
+  <p>Review the hazard, gear up, and try the shift again.</p>
+  <button id="retryBtn" class="big-button" type="button">RESTART SHIFT</button>
+  <button id="gameOverMapBtn" class="big-button secondary" type="button">SAFETY MAP</button>
+ </div>
+</div>
+
+<div id="completeOverlay" class="overlay" hidden>
+ <div class="card"><h1>Safety Champion!</h1><h2>All five work areas complete</h2>
+  <p id="finalSummary">Deckhand Duck finished every shift safely.</p>
+  <button id="completeMapBtn" class="big-button" type="button">VIEW COMPLETED MAP</button>
+  <button id="resetProgressBtn" class="big-button danger" type="button">RESET SAVED PROGRESS</button>
+ </div>
+</div>
+</section>
+
+<nav class="touch-controls" aria-label="Touch controls">
+<button id="leftBtn" class="touch-btn">◀ LEFT</button>
+<button id="rightBtn" class="touch-btn">RIGHT ▶</button>
+<button id="jumpBtn" class="touch-btn jump">▲ JUMP</button>
+</nav>
+<p class="tips">R restarts the current level • M toggles sound • Progress saves automatically</p>
+</main>
+
+<script>
+"use strict";
+
+/* ============================================================
+   DECKHAND DUCK: SAFETY STARTS ON DECK
+   One self-contained educational platformer.
+   No external assets, fonts, libraries, or files.
+   ============================================================ */
+
+const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+ctx.imageSmoothingEnabled=false;
+const W=canvas.width,H=canvas.height,WORLD_WIDTH=2350,FLOOR_Y=448;
+const GRAVITY=2100,MOVE_SPEED=300,JUMP_SPEED=760,MAX_FALL=1000;
+const SAVE_KEY="deckhandDuckSafetyProgressV1";
+
+const ui={
+ levelLabel:document.getElementById("levelLabel"),scoreLabel:document.getElementById("scoreLabel"),
+ objectiveLabel:document.getElementById("objectiveLabel"),heartLabel:document.getElementById("heartLabel"),
+ muteBtn:document.getElementById("muteBtn"),messageBox:document.getElementById("messageBox"),
+ titleOverlay:document.getElementById("titleOverlay"),mapOverlay:document.getElementById("mapOverlay"),
+ briefingOverlay:document.getElementById("briefingOverlay"),winOverlay:document.getElementById("winOverlay"),
+ gameOverOverlay:document.getElementById("gameOverOverlay"),completeOverlay:document.getElementById("completeOverlay"),
+ mapGrid:document.getElementById("mapGrid"),briefingTitle:document.getElementById("briefingTitle"),
+ briefingSubtitle:document.getElementById("briefingSubtitle"),briefingObjectives:document.getElementById("briefingObjectives"),
+ winTitle:document.getElementById("winTitle"),winSummary:document.getElementById("winSummary"),
+ nextLevelBtn:document.getElementById("nextLevelBtn"),finalSummary:document.getElementById("finalSummary")
+};
+
+const commonPlatforms=[
+ {x:0,y:FLOOR_Y,w:WORLD_WIDTH,h:92,type:"deck"},
+ {x:390,y:380,w:150,h:68,type:"crate"},{x:775,y:338,w:170,h:24,type:"metal"},
+ {x:1130,y:390,w:145,h:58,type:"crate"},{x:1485,y:330,w:180,h:24,type:"metal"},
+ {x:1800,y:378,w:150,h:70,type:"crate"}
+];
+
+/* Each level has a distinct setting, 3 educational objectives,
+   at least one hazard, and a finish point. */
+const LEVELS=[
+{
+ id:1,name:"Main Deck",subtitle:"PPE, housekeeping, and slip hazards",theme:"deck",
+ objectives:[
+  {id:"glasses",label:"Safety Glasses",x:455,y:336,w:42,h:24,message:"Safety glasses protect your eyes from flying particles and splashes."},
+  {id:"gloves",label:"Work Gloves",x:830,y:292,w:38,h:38,message:"Use the right gloves for the task and inspect them before work."},
+  {id:"ring",label:"Life Ring",x:1548,y:278,w:46,h:46,message:"Life rings must stay visible, accessible, and ready for immediate use."}
+ ],
+ hazard:{id:"oil",x:1015,y:FLOOR_Y-12,w:110,h:16,message:"Slip hazard! Report spills, isolate the area, and clean them promptly."},
+ finish:{x:2185,y:282,w:90,h:166,label:"Wheelhouse Door"},
+ platforms:commonPlatforms
+},
+{
+ id:2,name:"Engine Room",subtitle:"Lockout/tagout, hot surfaces, and hearing protection",theme:"engine",
+ objectives:[
+  {id:"lockout",label:"Lockout Tag",x:455,y:330,w:40,h:34,message:"Lockout/tagout prevents unexpected startup while equipment is serviced."},
+  {id:"heatshield",label:"Hot Surface Guard",x:835,y:286,w:44,h:40,message:"Treat marked machinery and piping as hot until verified safe."},
+  {id:"earmuffs",label:"Hearing Protection",x:1545,y:278,w:46,h:46,message:"Wear hearing protection in posted high-noise areas."}
+ ],
+ hazard:{id:"steam",x:1035,y:FLOOR_Y-72,w:78,h:72,message:"Hot steam hazard! Keep clear of leaks and notify the engineer immediately."},
+ finish:{x:2180,y:284,w:96,h:164,label:"Engine Control Door"},
+ platforms:commonPlatforms
+},
+{
+ id:3,name:"Galley & Crew Spaces",subtitle:"Fire prevention, storage, and sanitation",theme:"galley",
+ objectives:[
+  {id:"grease",label:"Grease Container",x:455,y:330,w:38,h:38,message:"Dispose of cooking grease safely. Never pour it into drains."},
+  {id:"storage",label:"Secured Storage",x:830,y:288,w:44,h:42,message:"Secure supplies so vessel motion cannot turn them into falling hazards."},
+  {id:"sanitizer",label:"Sanitation Kit",x:1545,y:282,w:44,h:42,message:"Clean food-contact surfaces and prevent cross-contamination."}
+ ],
+ hazard:{id:"stove",x:1030,y:FLOOR_Y-58,w:92,h:58,message:"Unattended cooking can start a fire. Stay nearby and keep combustibles clear."},
+ finish:{x:2180,y:284,w:96,h:164,label:"Crew Passage Door"},
+ platforms:commonPlatforms
+},
+{
+ id:4,name:"Wheelhouse",subtitle:"Lookout duties, communication, and situational awareness",theme:"wheelhouse",
+ objectives:[
+  {id:"binoculars",label:"Binoculars",x:455,y:330,w:42,h:30,message:"A proper lookout uses sight and hearing and reports hazards promptly."},
+  {id:"radio",label:"VHF Radio",x:830,y:284,w:42,h:46,message:"Use clear, concise radio communication and confirm critical information."},
+  {id:"chart",label:"Navigation Chart",x:1540,y:280,w:52,h:44,message:"Maintain situational awareness by checking position, traffic, weather, and route."}
+ ],
+ hazard:{id:"blindspot",x:1030,y:FLOOR_Y-38,w:100,h:38,message:"Distraction creates a blind spot. Keep watch duties free from unnecessary interruptions."},
+ finish:{x:2180,y:284,w:96,h:164,label:"Muster Station Exit"},
+ platforms:commonPlatforms
+},
+{
+ id:5,name:"Emergency Muster",subtitle:"Alarms, life jackets, extinguishers, and muster procedures",theme:"muster",
+ objectives:[
+  {id:"alarm",label:"General Alarm",x:455,y:326,w:42,h:38,message:"Recognize the general alarm and report to your assigned muster station."},
+  {id:"lifejacket",label:"Life Jacket",x:830,y:282,w:44,h:48,message:"Know where your life jacket is stored and how to put it on correctly."},
+  {id:"extinguisher",label:"Fire Extinguisher",x:1545,y:274,w:40,h:54,message:"Use the correct extinguisher only when trained and when escape remains available."}
+ ],
+ hazard:{id:"blocked",x:1025,y:FLOOR_Y-48,w:110,h:48,message:"Blocked escape route! Emergency pathways and muster access must remain clear."},
+ finish:{x:2180,y:284,w:96,h:164,label:"Muster Checkpoint"},
+ platforms:commonPlatforms
+}
+];
+
+let progress=loadProgress();
+let currentLevelIndex=0,level=null,gameState="title",lastTime=0,cameraX=0,score=0,hearts=3,collectedCount=0;
+let muted=false,audioContext=null,damageCooldown=0,messageTimer=0,elapsed=0;
+const input={left:false,right:false,jump:false,jumpPressed:false};
+const player={x:110,y:FLOOR_Y-58,w:44,h:58,vx:0,vy:0,onGround:false,facing:1,spawnX:110,spawnY:FLOOR_Y-58,anim:0};
+
+function defaultProgress(){return {completed:[false,false,false,false,false],bestScores:[0,0,0,0,0]}}
+function loadProgress(){
+ try{
+  const raw=JSON.parse(localStorage.getItem(SAVE_KEY));
+  if(raw&&Array.isArray(raw.completed)&&Array.isArray(raw.bestScores)) return raw;
+ }catch(e){}
+ return defaultProgress();
+}
+function saveProgress(){localStorage.setItem(SAVE_KEY,JSON.stringify(progress))}
+function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
+function overlap(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function px(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
+function pad(v){return String(v).padStart(3,"0")}
+function hideAll(){["titleOverlay","mapOverlay","briefingOverlay","winOverlay","gameOverOverlay","completeOverlay"].forEach(k=>ui[k].hidden=true)}
+function showMessage(text,seconds=2.8){ui.messageBox.textContent=text;ui.messageBox.hidden=false;messageTimer=seconds}
+function updateHUD(){
+ ui.levelLabel.textContent=`LEVEL ${currentLevelIndex+1}`;
+ ui.scoreLabel.textContent=`SCORE: ${pad(score)}`;
+ ui.objectiveLabel.textContent=`OBJECTIVES: ${collectedCount}/3`;
+ ui.heartLabel.textContent=[0,1,2].map(i=>i<hearts?"♥":"♡").join(" ");
+}
+
+function ensureAudio(){if(!audioContext)audioContext=new(AudioContext||webkitAudioContext)();if(audioContext.state==="suspended")audioContext.resume()}
+function tone(f,d,type="square",vol=.045,to=null){if(muted)return;ensureAudio();const n=audioContext.currentTime,o=audioContext.createOscillator(),g=audioContext.createGain();o.type=type;o.frequency.setValueAtTime(f,n);if(to)o.frequency.exponentialRampToValueAtTime(Math.max(30,to),n+d);g.gain.setValueAtTime(vol,n);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(g);g.connect(audioContext.destination);o.start(n);o.stop(n+d)}
+const sfx={jump:()=>tone(220,.12,"square",.04,440),collect:()=>{tone(520,.08,"square",.05,720);setTimeout(()=>tone(760,.12,"square",.04,980),65)},damage:()=>tone(170,.22,"sawtooth",.06,70),win:()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.18),i*110))};
+
+function renderMap(){
+ ui.mapGrid.innerHTML="";
+ LEVELS.forEach((lv,i)=>{
+  const unlocked=i===0||progress.completed[i-1]||progress.completed[i];
+  const b=document.createElement("button");
+  b.className=`level-node${unlocked?"":" locked"}${progress.completed[i]?" complete":""}`;
+  b.disabled=!unlocked;
+  b.innerHTML=`<span class="level-number">${i+1}</span><span class="level-name">${lv.name}</span><span class="level-status">${progress.completed[i]?`COMPLETE • ${progress.bestScores[i]}`:unlocked?"READY":"LOCKED"}</span>`;
+  b.addEventListener("click",()=>openBriefing(i));
+  ui.mapGrid.appendChild(b);
+ });
+}
+function showTitle(){hideAll();gameState="title";ui.titleOverlay.hidden=false}
+function showMap(){hideAll();renderMap();gameState="map";ui.mapOverlay.hidden=false}
+function openBriefing(i){
+ currentLevelIndex=i;level=LEVELS[i];hideAll();gameState="briefing";
+ ui.briefingTitle.textContent=`Level ${i+1}: ${level.name}`;ui.briefingSubtitle.textContent=level.subtitle;
+ ui.briefingObjectives.innerHTML=level.objectives.map(o=>`<div>► Collect: <b>${o.label}</b></div>`).join("")+`<div>► Finish at: <b>${level.finish.label}</b></div>`;
+ ui.briefingOverlay.hidden=false;updateHUD();
+}
+function startLevel(){
+ level=LEVELS[currentLevelIndex];
+ level.objectives.forEach(o=>o.collected=false);
+ player.x=110;player.y=FLOOR_Y-player.h;player.vx=0;player.vy=0;player.spawnX=110;player.spawnY=FLOOR_Y-player.h;
+ score=0;hearts=3;collectedCount=0;damageCooldown=0;elapsed=0;cameraX=0;messageTimer=0;ui.messageBox.hidden=true;
+ hideAll();gameState="playing";updateHUD();ensureAudio();
+}
+function finishLevel(){
+ if(gameState!=="playing")return;
+ gameState="won";score+=Math.max(0,300-Math.floor(elapsed*3));progress.completed[currentLevelIndex]=true;progress.bestScores[currentLevelIndex]=Math.max(progress.bestScores[currentLevelIndex],score);saveProgress();updateHUD();sfx.win();
+ hideAll();ui.winTitle.textContent=level.name;ui.winSummary.textContent=`All three safety objectives completed. Final score: ${score}.`;
+ ui.nextLevelBtn.textContent=currentLevelIndex===LEVELS.length-1?"COMPLETE TRAINING":"NEXT LEVEL";ui.winOverlay.hidden=false;
+}
+function gameOver(){gameState="gameover";hideAll();ui.gameOverOverlay.hidden=false}
+function finalCompletion(){
+ hideAll();gameState="complete";const total=progress.bestScores.reduce((a,b)=>a+b,0);
+ ui.finalSummary.textContent=`All five areas are complete. Combined best score: ${total}. Safety starts with every decision on deck.`;
+ ui.completeOverlay.hidden=false;
+}
+
+function update(dt){
+ if(gameState!=="playing")return;
+ elapsed+=dt;damageCooldown=Math.max(0,damageCooldown-dt);
+ if(messageTimer>0){messageTimer-=dt;if(messageTimer<=0)ui.messageBox.hidden=true}
+ let target=0;if(input.left)target-=MOVE_SPEED;if(input.right)target+=MOVE_SPEED;
+ const accel=player.onGround?2600:1700,decel=player.onGround?3000:900;
+ if(target){player.vx+=Math.sign(target-player.vx)*accel*dt;if((target>0&&player.vx>target)||(target<0&&player.vx<target))player.vx=target;player.facing=Math.sign(target)}
+ else{const a=decel*dt;if(Math.abs(player.vx)<=a)player.vx=0;else player.vx-=Math.sign(player.vx)*a}
+ if(input.jumpPressed&&player.onGround){player.vy=-JUMP_SPEED;player.onGround=false;sfx.jump()}input.jumpPressed=false;
+ player.vy=Math.min(MAX_FALL,player.vy+GRAVITY*dt);
+ player.x+=player.vx*dt;player.x=clamp(player.x,0,WORLD_WIDTH-player.w);
+ for(const p of level.platforms){if(overlap(player,p)){if(player.vx>0)player.x=p.x-player.w;else if(player.vx<0)player.x=p.x+p.w;player.vx=0}}
+ player.onGround=false;const previousBottom=player.y+player.h;player.y+=player.vy*dt;
+ for(const p of level.platforms){if(!overlap(player,p))continue;if(player.vy>=0&&previousBottom<=p.y+10){player.y=p.y-player.h;player.vy=0;player.onGround=true}else if(player.vy<0){player.y=p.y+p.h;player.vy=0}}
+ if(player.y>H+150)takeDamage();
+ player.anim+=dt*(Math.abs(player.vx)>25?10:3);
+ for(const o of level.objectives){if(!o.collected&&overlap(player,o)){o.collected=true;collectedCount++;score+=100;player.spawnX=Math.max(80,o.x-90);player.spawnY=FLOOR_Y-player.h;updateHUD();showMessage(o.message);sfx.collect()}}
+ if(damageCooldown<=0){const feet={x:player.x+5,y:player.y+player.h-7,w:player.w-10,h:11};if(overlap(feet,level.hazard))takeDamage()}
+ if(overlap(player,level.finish)){if(collectedCount===3)finishLevel();else{player.x=level.finish.x-player.w-4;player.vx=-80;showMessage(`Complete ${3-collectedCount} more safety objective${3-collectedCount===2?"s":""} before exiting.`,1.5)}}
+ const targetCam=player.x-W*.36;cameraX+=(clamp(targetCam,0,WORLD_WIDTH-W)-cameraX)*Math.min(1,dt*7);
+}
+function takeDamage(){
+ if(gameState!=="playing"||damageCooldown>0)return;
+ hearts--;score=Math.max(0,score-25);damageCooldown=1.2;updateHUD();showMessage(level.hazard.message,2.8);sfx.damage();
+ if(hearts<=0){gameOver();return}
+ player.x=player.spawnX;player.y=player.spawnY;player.vx=0;player.vy=0;cameraX=clamp(player.x-150,0,WORLD_WIDTH-W);
+}
+
+/* ---------- Drawing helpers ---------- */
+function cloud(x,y,s){px(x,y,66*s,18*s,"#e8fbff");px(x+14*s,y-14*s,32*s,18*s,"#fff");px(x+44*s,y-8*s,38*s,26*s,"#d5f5fb");px(x+6*s,y+15*s,82*s,7*s,"#a8e4ef")}
+function background(){
+ const t=level?level.theme:"deck";
+ if(t==="deck"){px(0,0,W,145,"#62c9ec");px(0,145,W,125,"#78dcf1");px(0,270,W,80,"#9be6ef");cloud(120-cameraX*.12,85,1.2);cloud(540-cameraX*.08,110,.9);px(0,350,W,98,"#197db7");for(let x=-20;x<W+40;x+=70){const v=Math.sin((x+cameraX*.3)*.025+elapsed*1.8)*5;px(x,374+v,38,5,"#8ee9f2");px(x+25,398-v,50,4,"#46b8db")}}
+ else if(t==="engine"){px(0,0,W,H,"#27333d");for(let x=0;x<W;x+=80)px(x,0,8,H,"#334650");for(let y=60;y<360;y+=80){px(0,y,W,18,"#6b7880");px(0,y+5,W,5,"#9da9ad")}px(0,360,W,88,"#202a31");for(let x=30;x<W;x+=150){px(x,110,70,120,"#44545c");px(x+12,125,46,16,"#e4bd45");px(x+22,158,26,45,"#18242a")}}
+ else if(t==="galley"){px(0,0,W,H,"#d9e8e7");for(let x=0;x<W;x+=64)for(let y=0;y<350;y+=64){ctx.strokeStyle="#a9c4c5";ctx.strokeRect(x,y,64,64)}px(0,350,W,98,"#8aa2a4");for(let x=20;x<W;x+=180){px(x,155,130,145,"#eef3ed");px(x+10,168,110,44,"#87b6c3");px(x+20,235,40,50,"#c7d7d5")}}
+ else if(t==="wheelhouse"){px(0,0,W,H,"#b8e5ef");px(0,0,W,105,"#2f4553");for(let x=30;x<W;x+=170){px(x,125,140,120,"#5daac2");px(x+10,135,120,100,"#8bd7e7")}px(0,270,W,178,"#526b73");px(0,305,W,25,"#1d303c");for(let x=50;x<W;x+=180){px(x,340,120,55,"#273c49");px(x+18,350,34,24,"#75d4e9");px(x+65,350,38,24,"#a8df7f")}}
+ else{px(0,0,W,H,"#31465a");px(0,0,W,80,"#172536");px(0,80,W,270,"#506b79");for(let x=40;x<W;x+=180){px(x,135,120,100,"#d9e6df");px(x+15,150,90,18,"#e74a4a");px(x+15,180,90,42,"#f3f0d4")}px(0,350,W,98,"#263844")}
+}
+function boatBase(){
+ const t=level?level.theme:"deck",deckColor=t==="galley"?"#8fa4a5":t==="wheelhouse"?"#596f77":"#506776";
+ px(-cameraX,FLOOR_Y,WORLD_WIDTH,18,deckColor);px(-cameraX,FLOOR_Y+18,WORLD_WIDTH,92,t==="deck"?"#203852":"#26343c");
+ for(let x=12;x<WORLD_WIDTH;x+=52)px(x-cameraX,FLOOR_Y+4,30,5,t==="muster"?"#e73d45":"#ffd23f");
+}
+function platform(p){const x=p.x-cameraX;if(p.type==="crate"){px(x,p.y,p.w,p.h,"#a96631");px(x+8,p.y+8,p.w-16,p.h-16,"#c5813c");px(x+12,p.y+14,p.w-24,8,"#75401f");px(x+16,p.y+16,8,p.h-32,"#75401f");px(x+p.w-24,p.y+16,8,p.h-32,"#75401f");px(x+18,p.y+p.h-24,p.w-36,8,"#75401f")}else{px(x,p.y,p.w,p.h,"#8aa5b2");px(x,p.y,p.w,7,"#d3e2e6");for(let i=10;i<p.w;i+=25)px(x+i,p.y+12,5,5,"#405865")}}
+function finishDoor(){
+ const d=level.finish,x=d.x-cameraX;px(x-8,d.y-8,d.w+16,d.h+8,"#25374b");px(x,d.y,d.w,d.h,collectedCount===3?"#2abf70":"#bd5c3d");px(x+12,d.y+16,d.w-24,55,"#73cce0");px(x+68,d.y+94,8,8,"#ffe56a");px(x+32,d.y-25,24,12,collectedCount===3?"#55ef91":"#ff5d66");
+ ctx.fillStyle="#fff";ctx.font="bold 12px monospace";ctx.fillText("EXIT",x+29,d.y+145)
+}
+function hazard(){
+ const h=level.hazard,x=h.x-cameraX;
+ if(h.id==="oil"){px(x,h.y+5,h.w,7,"#111727");px(x+16,h.y+Math.sin(elapsed*5)*3,72,9,"#20263c");px(x+36,h.y+2,30,3,"#6c5f79")}
+ else if(h.id==="steam"){px(x+24,h.y+30,36,42,"#9aa9ad");for(let i=0;i<3;i++){ctx.fillStyle="rgba(235,250,255,.75)";ctx.beginPath();ctx.arc(x+18+i*22,h.y+22-Math.sin(elapsed*3+i)*12,13,0,Math.PI*2);ctx.fill()}px(x,h.y+62,h.w,10,"#e35d45")}
+ else if(h.id==="stove"){px(x,h.y,h.w,h.h,"#313b40");px(x+8,h.y+7,h.w-16,18,"#6b7478");for(let i=0;i<3;i++){ctx.fillStyle="#f47b20";ctx.beginPath();ctx.arc(x+25+i*22,h.y+8,9,0,Math.PI*2);ctx.fill()}}
+ else if(h.id==="blindspot"){px(x,h.y,h.w,h.h,"#212c39");px(x+10,h.y+7,h.w-20,h.h-14,"#0f1823");ctx.fillStyle="#e84d55";ctx.font="bold 13px monospace";ctx.fillText("DISTRACTION",x+6,h.y+24)}
+ else{px(x,h.y,h.w,h.h,"#7b4b2a");px(x+8,h.y+8,h.w-16,h.h-16,"#bd7d3d");ctx.strokeStyle="#e73d45";ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x,h.y);ctx.lineTo(x+h.w,h.y+h.h);ctx.stroke()}
+}
+function objective(o){
+ if(o.collected)return;const bob=Math.sin(elapsed*4+o.x*.01)*5,x=o.x-cameraX,y=o.y+bob;
+ px(x-8,y+4,5,5,"#fff8a8");px(x+o.w+5,y+14,4,4,"#fff8a8");
+ const id=o.id;
+ if(id==="glasses"){px(x,y+5,17,14,"#23334b");px(x+25,y+5,17,14,"#23334b");px(x+4,y+8,10,7,"#7ee3f4");px(x+29,y+8,10,7,"#7ee3f4");px(x+17,y+9,8,4,"#23334b")}
+ else if(id==="gloves"){px(x+3,y+10,15,24,"#f2b53d");px(x+19,y+6,15,28,"#f2b53d");px(x+4,y+28,29,7,"#9b6128")}
+ else if(id==="ring"){ctx.fillStyle="#e74646";ctx.beginPath();ctx.arc(x+23,y+23,22,0,Math.PI*2);ctx.fill();ctx.fillStyle="#79cce1";ctx.beginPath();ctx.arc(x+23,y+23,9,0,Math.PI*2);ctx.fill()}
+ else if(id==="lockout"){px(x+5,y+10,30,24,"#e54c4c");px(x+14,y,12,14,"#ffd23f");px(x+10,y+17,20,6,"#fff")}
+ else if(id==="heatshield"){px(x,y+5,44,35,"#d68d31");px(x+6,y+11,32,23,"#f3c665");ctx.fillStyle="#b33b32";ctx.font="bold 20px monospace";ctx.fillText("!",x+17,y+30)}
+ else if(id==="earmuffs"){ctx.strokeStyle="#27384a";ctx.lineWidth=7;ctx.beginPath();ctx.arc(x+23,y+22,18,Math.PI,0);ctx.stroke();px(x,y+20,12,24,"#e7b439");px(x+34,y+20,12,24,"#e7b439")}
+ else if(id==="grease"){px(x+5,y+7,28,31,"#65757a");px(x+2,y+3,34,8,"#303d43");px(x+11,y+15,16,12,"#f2b53d")}
+ else if(id==="storage"){px(x,y+8,44,34,"#587b8a");px(x+4,y+12,36,6,"#e6d285");px(x+18,y+2,8,12,"#27384a")}
+ else if(id==="sanitizer"){px(x+8,y+10,28,32,"#e7f7f3");px(x+14,y,16,14,"#5cc8c4");px(x+15,y+20,14,10,"#5cc8c4")}
+ else if(id==="binoculars"){px(x,y+12,17,18,"#27384a");px(x+25,y+12,17,18,"#27384a");px(x+15,y+16,12,7,"#657988")}
+ else if(id==="radio"){px(x+5,y+7,32,39,"#263846");px(x+10,y+13,22,13,"#7fd7e5");px(x+29,y,5,13,"#263846");px(x+12,y+32,5,5,"#ffd23f")}
+ else if(id==="chart"){px(x,y+5,52,39,"#f1e8bd");ctx.strokeStyle="#3c8aa0";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x+6,y+34);ctx.lineTo(x+20,y+15);ctx.lineTo(x+32,y+28);ctx.lineTo(x+46,y+10);ctx.stroke()}
+ else if(id==="alarm"){px(x+8,y+8,26,28,"#e74a4a");px(x+13,y+2,16,9,"#ffd23f");px(x+4,y+34,34,6,"#27384a")}
+ else if(id==="lifejacket"){px(x+3,y+5,16,42,"#f47b20");px(x+25,y+5,16,42,"#f47b20");px(x+14,y+20,16,8,"#fff0b5")}
+ else{px(x+9,y,22,54,"#e84747");px(x+13,y+7,14,14,"#f2f0d4");px(x+16,y-8,8,10,"#27384a")}
+}
+function duck(){
+ const x=Math.round(player.x-cameraX),y=Math.round(player.y),walk=player.onGround&&Math.abs(player.vx)>25?Math.sin(player.anim):0;
+ ctx.save();if(player.facing<0){ctx.translate(x+player.w,0);ctx.scale(-1,1)}else ctx.translate(x,0);
+ px(4,y+54,39,6,"rgba(12,24,38,.28)");px(10+(walk>0?2:-1),y+49,14,6,"#e26b18");px(25+(walk>0?-1:2),y+49,14,6,"#e26b18");
+ px(9,y+20,29,31,"#ffd23f");px(6,y+28,12,18,"#f5b82f");px(15,y+32,18,13,"#eaa62b");
+ px(8,y+25,31,8,"#f47b20");px(9,y+33,8,16,"#f47b20");px(30,y+33,8,16,"#f47b20");px(19,y+35,10,5,"#fff1ba");
+ px(11,y+7,28,22,"#ffd23f");px(36,y+17,11,7,"#ed741e");px(31,y+12,5,6,"#142238");px(32,y+12,2,2,"#fff");
+ px(12,y+4,28,7,"#f4b526");px(17,y,18,7,"#ffd94d");px(10,y+9,33,4,"#d88b19");px(22,y+27,4,7,"#17233b");ctx.restore()
+}
+function draw(){
+ background();boatBase();if(level){finishDoor();for(const p of level.platforms)if(p.type!=="deck")platform(p);hazard();level.objectives.forEach(objective)}duck();
+ if(damageCooldown>.65){ctx.fillStyle="rgba(255,70,70,.12)";ctx.fillRect(0,0,W,H)}
+}
+
+/* ---------- Controls ---------- */
+addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","Space"].includes(e.code))e.preventDefault();
+ if(e.code==="ArrowLeft")input.left=true;if(e.code==="ArrowRight")input.right=true;
+ if(e.code==="Space"){if(!input.jump)input.jumpPressed=true;input.jump=true}
+ if(e.code==="KeyR"&&gameState==="playing")startLevel();if(e.code==="KeyM")toggleMute();
+});
+addEventListener("keyup",e=>{if(e.code==="ArrowLeft")input.left=false;if(e.code==="ArrowRight")input.right=false;if(e.code==="Space")input.jump=false});
+addEventListener("blur",()=>{input.left=input.right=input.jump=input.jumpPressed=false});
+function bindHold(el,key){const down=e=>{e.preventDefault();ensureAudio();if(key==="jump"&&!input.jump)input.jumpPressed=true;input[key]=true;el.setPointerCapture?.(e.pointerId)};const up=e=>{e.preventDefault();input[key]=false};el.addEventListener("pointerdown",down);["pointerup","pointercancel","lostpointercapture"].forEach(n=>el.addEventListener(n,up))}
+bindHold(document.getElementById("leftBtn"),"left");bindHold(document.getElementById("rightBtn"),"right");bindHold(document.getElementById("jumpBtn"),"jump");
+function toggleMute(){muted=!muted;ui.muteBtn.textContent=muted?"SOUND: OFF":"SOUND: ON";if(!muted)tone(440,.08)}
+ui.muteBtn.onclick=toggleMute;
+document.getElementById("continueBtn").onclick=showMap;
+document.getElementById("newGameBtn").onclick=()=>{progress=defaultProgress();saveProgress();showMap()};
+document.getElementById("mapTitleBtn").onclick=showTitle;
+document.getElementById("briefingMapBtn").onclick=showMap;
+document.getElementById("startLevelBtn").onclick=startLevel;
+document.getElementById("retryBtn").onclick=startLevel;
+document.getElementById("gameOverMapBtn").onclick=showMap;
+document.getElementById("winMapBtn").onclick=showMap;
+document.getElementById("nextLevelBtn").onclick=()=>{if(currentLevelIndex===LEVELS.length-1)finalCompletion();else openBriefing(currentLevelIndex+1)};
+document.getElementById("completeMapBtn").onclick=showMap;
+document.getElementById("resetProgressBtn").onclick=()=>{progress=defaultProgress();saveProgress();showTitle()};
+
+function loop(ts){const dt=Math.min(.033,(ts-lastTime)/1000||0);lastTime=ts;update(dt);draw();requestAnimationFrame(loop)}
+level=LEVELS[0];updateHUD();requestAnimationFrame(loop);
+
+/* Automated test hooks used only for verification. */
+window.__deckhandDuckTest={
+ state:()=>({gameState,currentLevelIndex,hearts,score,collectedCount,x:player.x,y:player.y,progress:JSON.parse(JSON.stringify(progress)),objectives:level.objectives.map(o=>({id:o.id,collected:!!o.collected}))}),
+ openLevel:i=>{openBriefing(i);startLevel()},
+ setPlayer:(x,y)=>{player.x=x;player.y=y;player.vx=player.vy=0},
+ update:dt=>update(dt),
+ damage:()=>{damageCooldown=0;takeDamage()},
+ collectAll:()=>{level.objectives.forEach(o=>o.collected=true);collectedCount=3;score=300;updateHUD()},
+ resetProgress:()=>{progress=defaultProgress();saveProgress()},
+ showMap
+};
+</script>
+</body>
+</html>
